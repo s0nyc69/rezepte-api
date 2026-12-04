@@ -1,4 +1,4 @@
-CREATE IF NOT EXISTS TABLE "recipes"(
+CREATE TABLE IF NOT EXISTS "recipes"(
     "id" SERIAL NOT NULL,
     "title" VARCHAR(255) NOT NULL UNIQUE,
     "minutes" INTEGER NOT NULL,
@@ -9,13 +9,13 @@ CREATE IF NOT EXISTS TABLE "recipes"(
 );
 ALTER TABLE
     "recipes" ADD PRIMARY KEY("id");
-CREATE IF NOT EXISTS TABLE "ingredients"(
+CREATE TABLE IF NOT EXISTS "ingredients"(
     "id" SERIAL NOT NULL,
     "name" VARCHAR(255) NOT NULL UNIQUE
 );
 ALTER TABLE
     "ingredients" ADD PRIMARY KEY("id");
-CREATE IF NOT EXISTS TABLE "recipes_ingredients"(
+CREATE TABLE IF NOT EXISTS "recipes_ingredients"(
     "recipe_id" INTEGER NOT NULL,
     "ingredient_id" BIGINT NOT NULL,
     "amount" VARCHAR(255) NOT NULL
