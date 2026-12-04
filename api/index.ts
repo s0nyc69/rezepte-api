@@ -1,3 +1,3 @@
-import app from "../src/app.ts";
+import app from "../backend/src/app.ts";
 
 export default app;
