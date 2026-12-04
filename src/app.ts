@@ -1,7 +1,14 @@
 import express from "express";
+
 import { errorHandler, notFoundHandler } from "./error.middleware.ts";
 import { logger } from "./logger.middleware.ts";
 import recipeRoutes from "./recipes/routes.ts";
+import { getPostgresPool } from "./pool.postgres";
+
+
+const pool = getPostgresPool();
+const res = await pool.query("SELECT NOW()");   // simpelste mögliche Query
+console.log("DB sagt:", res.rows[0]);           // { now: 2026-11-... }
 
 const app = express();
 

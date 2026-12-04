@@ -1,100 +1,132 @@
 import RecipeNotFoundError, { InvalidRecipeError } from "../errors.ts";
+import {
+  getAllRecipesRepo,
+  getRecipeByIdRepo,
+  createRecipeRepo,
+  deleteRecipeRepo,
+} from "./repo";
 
+export type Ingredient = { name: string; menge: string };
 export type Rezept = {
   id: number;
-  titel: string;
-  zutaten: string[];
-  minuten: number;
-  portionen: number;
+  title: string;
+  minutes: number;
+  portions: number;
+  ingredients?: Ingredient[];        // nur bei getRecipeById gefüllt (Detail-Ansicht)
 };
 
-let rezepte = [
-  {
-    id: 1,
-    titel: "Spaghetti Carbonara",
-    zutaten: [
-      "Spaghetti",
-      "Eier",
-      "Guanciale",
-      "schwarze Pfeffer",
-      "Pecorino Romano",
-    ],
-    minuten: 20,
-    portionen: 2,
-  },
-  {
-    id: 2,
-    titel: "Chicken Tikka Masala",
-    zutaten: ["Hühnchen", "Tomaten", "Garam Masala", "Kokosmilch", "Reis"],
-    minuten: 45,
-    portionen: 4,
-  },
-  {
-    id: 3,
-    titel: "Beef Tacos",
-    zutaten: ["Rindfleisch", "Tortillas", "Guacamole", "Tomaten", "Zwiebeln"],
-    minuten: 30,
-    portionen: 4,
-  },
-  {
-    id: 4,
-    titel: "Hühnersuppe",
-    zutaten: ["Hühnchen", "Suppengemüse", "Zwiebeln", "Kartoffeln", "Salz"],
-    minuten: 120,
-    portionen: 4,
-  },
-  // ...
-];
+type CreateRecipeInput = Omit<Rezept, "id" | "ingredients"> & {
+  ingredients: Ingredient[];
+};
+const MAX_POSTGRES_INTEGER = 2_147_483_647;
+
+function isIngredient(value: unknown): value is Ingredient {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return false;
+  }
+
+  const ingredient = value as Record<string, unknown>;
+  return (
+    typeof ingredient.name === "string" &&
+    ingredient.name.trim() !== "" &&
+    ingredient.name.length <= 255 &&
+    typeof ingredient.menge === "string" &&
+    ingredient.menge.trim() !== "" &&
+    ingredient.menge.length <= 255
+  );
+}
+
+function isCreateRecipeInput(
+  value: Record<string, unknown>,
+): value is Record<string, unknown> & CreateRecipeInput {
+  return (
+    typeof value.title === "string" &&
+    value.title.trim() !== "" &&
+    value.title.length <= 255 &&
+    typeof value.minutes === "number" &&
+    Number.isSafeInteger(value.minutes) &&
+    value.minutes > 0 &&
+    value.minutes <= MAX_POSTGRES_INTEGER &&
+    typeof value.portions === "number" &&
+    Number.isSafeInteger(value.portions) &&
+    value.portions > 0 &&
+    value.portions <= MAX_POSTGRES_INTEGER &&
+    Array.isArray(value.ingredients) &&
+    value.ingredients.length > 0 &&
+    value.ingredients.every(isIngredient)
+  );
+}
 
 export async function getAllRecipes(): Promise<Rezept[]> {
-  return rezepte;
+  return getAllRecipesRepo();
 }
 
 export async function getRecipeById(id: number): Promise<Rezept> {
-  const rezept = rezepte.find((r) => r.id === id);
-  if (!rezept) {
+  if (!Number.isSafeInteger(id) || id < 1 || id > MAX_POSTGRES_INTEGER) {
+    throw new InvalidRecipeError(["id"]);
+  }
+
+  const recipe = await getRecipeByIdRepo(id);
+  if (!recipe) {
     throw new RecipeNotFoundError(id);
   }
-  return rezept;
+  return recipe;
 }
 
 export async function createRecipe(daten: unknown): Promise<Rezept> {
   if (typeof daten !== "object" || daten === null || Array.isArray(daten)) {
-    throw new InvalidRecipeError(["titel", "zutaten", "minuten", "portionen"]);
+    throw new InvalidRecipeError(["title", "ingredients", "minutes", "portions"]);
   }
 
   const recipe = daten as Record<string, unknown>;
   const invalidFields = [
-    typeof recipe.titel !== "string" || recipe.titel.trim() === "" ? "titel" : null,
-    !Array.isArray(recipe.zutaten) ||
-    recipe.zutaten.length === 0 ||
-    !recipe.zutaten.every((zutat) => typeof zutat === "string" && zutat.trim() !== "")
-      ? "zutaten"
+    typeof recipe.title !== "string" ||
+    recipe.title.trim() === "" ||
+    recipe.title.length > 255
+      ? "title"
       : null,
-    typeof recipe.minuten !== "number" || !Number.isFinite(recipe.minuten)
-      ? "minuten"
+    typeof recipe.minutes !== "number" ||
+    !Number.isSafeInteger(recipe.minutes) ||
+    recipe.minutes <= 0 ||
+    recipe.minutes > MAX_POSTGRES_INTEGER
+      ? "minutes"
       : null,
-    typeof recipe.portionen !== "number" || !Number.isFinite(recipe.portionen)
-      ? "portionen"
+    typeof recipe.portions !== "number" ||
+    !Number.isSafeInteger(recipe.portions) ||
+    recipe.portions <= 0 ||
+    recipe.portions > MAX_POSTGRES_INTEGER
+      ? "portions"
+      : null,
+    !Array.isArray(recipe.ingredients) ||
+    recipe.ingredients.length === 0 ||
+    !recipe.ingredients.every(isIngredient)
+      ? "ingredients"
       : null,
   ].filter((field): field is string => field !== null);
 
-  if (invalidFields.length > 0) {
+  if (!isCreateRecipeInput(recipe)) {
     throw new InvalidRecipeError(invalidFields);
   }
 
-  const validRecipe = recipe as Omit<Rezept, "id">;
-  let naechsteId = rezepte.length + 1;
-  const neues: Rezept = { id: naechsteId++, ...validRecipe };
-  
-  rezepte.push(neues);
-  return neues;
+  return createRecipeRepo(
+    recipe.title.trim(),
+    recipe.minutes,
+    recipe.portions,
+    recipe.ingredients.map((ingredient) => ({
+      name: ingredient.name.trim(),
+      menge: ingredient.menge.trim(),
+    })),
+  );
 }
 
 export async function deleteRecipe(id: number): Promise<boolean> {
-  if (rezepte.length === rezepte.filter((r) => r.id !== id).length) {
-    return false;
+  if (!Number.isSafeInteger(id) || id < 1 || id > MAX_POSTGRES_INTEGER) {
+    throw new InvalidRecipeError(["id"]);
   }
-  rezepte = rezepte.filter((r) => r.id !== id);
+
+  const deleted = await deleteRecipeRepo(id);
+  if (!deleted) {
+    throw new RecipeNotFoundError(id);
+  }
   return true;
 }
