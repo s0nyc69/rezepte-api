@@ -14,7 +14,7 @@ services:
       - ./db-init:/docker-entrypoint-initdb.d:ro
   api:
     container_name: rezepte-api
-    build: . # Image aus deiner Dockerfile bauen
+    build: ./backend # Image aus deiner Dockerfile bauen
     restart: always
     ports:
       - "3000:3000"
@@ -26,5 +26,15 @@ services:
       # Im Compose-Netz wird die DB über den Service-NAMEN "db" erreicht,
       # nicht über localhost. Überschreibt DB_HOST aus der .env.
       DB_HOST: db
+  frontend:
+    build: ./frontend
+    container_name: rezepte-frontend
+    ports:
+      - "5173:5173"
+    depends_on:
+      - api
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
 volumes:
   pgdata:
